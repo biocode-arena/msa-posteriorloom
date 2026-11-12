@@ -22,9 +22,11 @@ Rank 15 of 26 in the msa Software Ranking, feed of 2026-11-11.
 
 *Figure 1. How PosteriorLoom works. Steps of the default run in the benchmark, summarised by an LLM from the benchmarked source, each anchored to code lines. Tags name the ontology slot.*
 
-It computes pair hidden-Markov-model match posteriors with BLOSUM62-derived emissions, supplements them with local alignment paths, and applies one consistency-relaxation pass.
-An average-linkage guide tree directs profile merges scored with substitution, gap, and residue-match evidence.
-Seeded pseudorandom bipartition realignments are retained only when they improve the summed posterior-match objective.
+- Compute pair hidden-Markov-model match posteriors with BLOSUM62-derived emissions
+- Supplement posteriors with local alignment paths
+- Apply one consistency-relaxation pass
+- Merge profiles along an average-linkage guide tree using substitution, gap and residue-match evidence
+- Keep seeded pseudorandom bipartition realignments only when the summed posterior-match objective improves
 
 ## Design compared with established tools
 

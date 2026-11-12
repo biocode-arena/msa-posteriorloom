@@ -421,7 +421,7 @@
       "title": "Blend identity distances",
       "detail": "Blend 0.6 × initial distance with 0.4 × (1 − library-weighted identity); leave other pairs unchanged.",
       "methods": [],
-      "condition": "If pair mass >1",
+      "condition": "If summed pair support >1",
       "drops": null,
       "reads": [],
       "evidence": [
@@ -644,7 +644,7 @@
     {
       "id": "merge",
       "title": "Align and merge profiles",
-      "detail": "Global DP: gaps 6.5/0.5, scaled by max(0.15, occupancy); ends 0.15, scaled only at trailing ends.",
+      "detail": "Global DP: gaps 6.5/0.5, scaled by max(0.15, occupancy); ends cost 0.15, scaled only at trailing ends.",
       "methods": [
         "gap_model/gap_costs/affine_gap_penalty",
         "gap_model/gap_costs/terminal_gap_discount",
