@@ -1,0 +1,918 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "PosteriorLoom",
+  "category": "msa",
+  "source": {
+    "files": [
+      "build.sh",
+      "protea.cpp",
+      "run.sh"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-11"
+  },
+  "inputs": [
+    {
+      "id": "proteins",
+      "label": "Proteins",
+      "format": "FASTA; N sequences",
+      "read": true
+    }
+  ],
+  "outputs": [
+    {
+      "id": "alignment",
+      "label": "Alignment",
+      "format": "FASTA; input order"
+    }
+  ],
+  "stages": [
+    {
+      "id": "encode",
+      "title": "Encode protein composition",
+      "detail": "Read and uppercase FASTA; L2-normalize six-class 2-mer and 3-mer counts, weighted 0.35 and 1.",
+      "methods": [],
+      "condition": null,
+      "drops": "spaces and - . ~ + #",
+      "reads": [
+        "proteins"
+      ],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            72,
+            72
+          ],
+          "snippet": "    std::ifstream in(path);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            87,
+            87
+          ],
+          "snippet": "                if (std::isspace(ch) || ch == '-' || ch == '.' || ch == '~' || ch == '+' || ch == '#') continue;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            88,
+            88
+          ],
+          "snippet": "                seqs.back().letters.push_back(cap(ch));"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            114,
+            114
+          ],
+          "snippet": "        case 'A': case 'G': case 'S': case 'T': return 0;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            125,
+            125
+          ],
+          "snippet": "    vector<float> x(36 + 216, 0.0f);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            127,
+            127
+          ],
+          "snippet": "        x[reduced(s[i-1]) * 6 + reduced(s[i])] += 0.35f;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            130,
+            130
+          ],
+          "snippet": "        x[36 + k] += 1.0f;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            135,
+            135
+          ],
+          "snippet": "    if (z > 0) for (float &v : x) v /= z;"
+        }
+      ]
+    },
+    {
+      "id": "distance",
+      "title": "Compute initial distances",
+      "detail": "Use 1 − cosine similarity × (0.8 + 0.2 × length ratio), with shorter length divided by longer.",
+      "methods": [],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            554,
+            554
+          ],
+          "snippet": "        float dot = std::inner_product(sig[i].begin(), sig[i].end(), sig[j].begin(), 0.0f);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            555,
+            555
+          ],
+          "snippet": "        float lr = float(std::min(seqs[i].letters.size(), seqs[j].letters.size())) /"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            556,
+            556
+          ],
+          "snippet": "                   float(std::max(seqs[i].letters.size(), seqs[j].letters.size()));"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            557,
+            557
+          ],
+          "snippet": "        d[i][j] = d[j][i] = 1.0f - dot * (0.80f + 0.20f * lr);"
+        }
+      ]
+    },
+    {
+      "id": "pairs",
+      "title": "Select library pairs",
+      "detail": "Use all pairs for N≤40; otherwise take the union of each sequence’s 14 nearest neighbours.",
+      "methods": [],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            348,
+            349
+          ],
+          "snippet": "for(int i=0;i<n;++i) for(int j=i+1;j<n;++j) pairs.push_back({i,j});"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            349,
+            349
+          ],
+          "snippet": "        for(int i=0;i<n;++i) for(int j=i+1;j<n;++j) pairs.push_back({i,j});"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            352,
+            352
+          ],
+          "snippet": "        const int k=std::min(14,n-1);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            356,
+            356
+          ],
+          "snippet": "            std::partial_sort(q.begin(),q.begin()+k,q.end(),[&](int x,int y){return d[i][x]<d[i][y];});"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            357,
+            357
+          ],
+          "snippet": "            for(int z=0;z<k;++z) {int x=std::min(i,q[z]),y=std::max(i,q[z]);chosen[size_t(x)*n+y]=1;}"
+        }
+      ]
+    },
+    {
+      "id": "posterior",
+      "title": "Infer match probabilities",
+      "detail": "Global pair-HMM forward–backward; gap entry 0.03, extension 0.75; retain match probability >0.01.",
+      "methods": [
+        "residue_scoring/probabilistic_scores/pairwise_posterior_probability",
+        "gap_model/probabilistic_gaps/hmm_transition_gap_model"
+      ],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            231,
+            231
+          ],
+          "snippet": "    const double lMM=std::log(.94), lMX=std::log(.03), lMY=std::log(.03);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            232,
+            232
+          ],
+          "snippet": "    const double lXM=std::log(.25), lXX=std::log(.75);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            233,
+            233
+          ],
+          "snippet": "    const double lYM=std::log(.25), lYY=std::log(.75);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            246,
+            246
+          ],
+          "snippet": "            if(i>0 && j>0) rm[j]=lq[ai[i-1]][bi[j-1]]+lse3(pm[j-1]+lMM,px[j-1]+lXM,py[j-1]+lYM);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            247,
+            247
+          ],
+          "snippet": "            if(i>0) rx[j]=lp[ai[i-1]]+lse2(pm[j]+lMX,px[j]+lXX);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            277,
+            277
+          ],
+          "snippet": "                double v=fm_all[size_t(i)*st+j]+rm[j]-logz;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            278,
+            278
+          ],
+          "snippet": "                if(v>std::log(.01)) out.push_back({i-1,j-1,float(std::exp(v))});"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            364,
+            364
+          ],
+          "snippet": "        posterior_library[size_t(i)*n+j]=pair_posterior(seqs[i].letters,seqs[j].letters);"
+        }
+      ]
+    },
+    {
+      "id": "local",
+      "title": "Add local match support",
+      "detail": "Smith–Waterman with BLOSUM62, gap opening 10 and extension 1; raise path-pair weights to at least 0.55.",
+      "methods": [
+        "alignment_algorithm/dynamic_programming/local_dp"
+      ],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            178,
+            178
+          ],
+          "snippet": "            int eo=hp[j]-10,ex=ep[j]-1;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            180,
+            180
+          ],
+          "snippet": "            int fo=hc[j-1]-10,fx=fc[j-1]-1;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            183,
+            183
+          ],
+          "snippet": "            int sub=(x<20&&y<20)?B62[x][y]:-1;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            185,
+            185
+          ],
+          "snippet": "            hc[j]=0;th[z]=0;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            186,
+            186
+          ],
+          "snippet": "            if(diag>hc[j]){hc[j]=diag;th[z]=1;}"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            289,
+            289
+          ],
+          "snippet": "    for(const auto &e:local_path(a,b)) {"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            291,
+            291
+          ],
+          "snippet": "        if(v<0.55f)v=0.55f;"
+        }
+      ]
+    },
+    {
+      "id": "consistency",
+      "title": "Relax pair support",
+      "detail": "One pass: (3 × direct + transitive products)/(3 + paths); products ≥0.0005; retain weights ≥0.01.",
+      "methods": [
+        "residue_scoring/consistency_scores/consistency_transformation"
+      ],
+      "condition": "If N>1",
+      "drops": "pair weights below 0.01",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            303,
+            303
+          ],
+          "snippet": "        if(!posterior_library[size_t(x)*n+y].empty()) targets.push_back({x,y});"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            311,
+            311
+          ],
+          "snippet": "        for(const auto &e:direct) acc[e.a*ly+e.b] += 3.0f*e.p;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            318,
+            318
+          ],
+          "snippet": "            if(xz.empty() || yz.empty()) continue;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            331,
+            331
+          ],
+          "snippet": "                if(q>=0.0005f) acc[u.first*ly+v.first] += q;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            334,
+            334
+          ],
+          "snippet": "        float inv=1.0f/(3+paths);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            338,
+            338
+          ],
+          "snippet": "            if(p>=0.01f) out.push_back({kv.first/ly,kv.first%ly,p});"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            371,
+            371
+          ],
+          "snippet": "    relax_library_once(seqs);"
+        }
+      ]
+    },
+    {
+      "id": "blend",
+      "title": "Blend identity distances",
+      "detail": "Blend 0.6 × initial distance with 0.4 × (1 − library-weighted identity); leave other pairs unchanged.",
+      "methods": [],
+      "condition": "If pair mass >1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            567,
+            567
+          ],
+          "snippet": "        for(const auto &e:lib) {mass+=e.p;if(seqs[i].letters[e.a]==seqs[j].letters[e.b])same+=e.p;}"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            568,
+            569
+          ],
+          "snippet": "posterior_d[i][j]=posterior_d[j][i]=float(1.0-same/mass);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            569,
+            569
+          ],
+          "snippet": "            posterior_d[i][j]=posterior_d[j][i]=float(1.0-same/mass);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            570,
+            570
+          ],
+          "snippet": "            d[i][j]=d[j][i]=0.6f*d[i][j]+0.4f*posterior_d[i][j];"
+        }
+      ]
+    },
+    {
+      "id": "weights",
+      "title": "Weight sequences",
+      "detail": "Use inverse Gaussian distance density, bandwidth 0.15; include self and scale weights to sum to N.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            576,
+            576
+          ],
+          "snippet": "        for(int j=0;j<count;++j) density += std::exp(-0.5*d[i][j]*d[i][j]/(.15*.15));"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            577,
+            577
+          ],
+          "snippet": "        sequence_weights[i]=float(1.0/density);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            580,
+            580
+          ],
+          "snippet": "    for(float &w:sequence_weights) w*=count/weight_sum;"
+        }
+      ]
+    },
+    {
+      "id": "choose",
+      "title": "Choose clusters to merge",
+      "detail": "Start with singleton profiles; use UPGMA to choose the smallest mean cross-cluster sequence distance.",
+      "methods": [
+        "guide_tree/agglomerative_clustering/upgma"
+      ],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            584,
+            584
+          ],
+          "snippet": "        for (int i = 0; i < count; ++i) {active.push_back({{i},{seqs[i].letters}});leaves.push_back({i});}"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            587,
+            587
+          ],
+          "snippet": "        while (active.size() > 1) {"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            590,
+            590
+          ],
+          "snippet": "                float x=0;for(int u:leaves[i])for(int v:leaves[j])x+=dist[u][v];"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            591,
+            591
+          ],
+          "snippet": "                x/=float(leaves[i].size()*leaves[j].size());"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            592,
+            592
+          ],
+          "snippet": "                if(x<best){best=x;bi=i;bj=j;}"
+        }
+      ]
+    },
+    {
+      "id": "scores",
+      "title": "Score profile columns",
+      "detail": "Weighted BLOSUM62 + 0.5 × joint occupancy − 0.65 × residue-gap occupancy + 18 × mean library support.",
+      "methods": [
+        "residue_scoring/profile_scores/sum_of_pairs_profile",
+        "residue_scoring/consistency_scores/consistency_transformation"
+      ],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            151,
+            151
+          ],
+          "snippet": "        float inv=(sequence_weights.empty()?1.0f:sequence_weights[p.ids[k]])/total;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            154,
+            154
+          ],
+          "snippet": "            c[j].f[a] += inv;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            155,
+            155
+          ],
+          "snippet": "            c[j].nongap += inv;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            391,
+            391
+          ],
+          "snippet": "        float pair_weight=(sequence_weights.empty()?1.0f:sequence_weights[x]*sequence_weights[y]);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            396,
+            396
+          ],
+          "snippet": "                evidence[size_t(amap[u][pa])*m+bmap[v][pb]] += e.p*pair_weight;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            405,
+            405
+          ],
+          "snippet": "            for (int y = 0; y < 20; ++y) v += cb[j].f[y] * B62[x][y];"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            438,
+            438
+          ],
+          "snippet": "            for (int x = 0; x < 20; ++x) s += ca[i-1].f[x] * pssm[j-1][x];"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            443,
+            443
+          ],
+          "snippet": "            s -= 0.65f * rg;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            444,
+            444
+          ],
+          "snippet": "            s += 0.50f * ca[i-1].nongap * cb[j-1].nongap;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            445,
+            445
+          ],
+          "snippet": "            if(evidence_pairs) s += 18.0f * evidence[size_t(i-1)*m+j-1] / evidence_pairs;"
+        }
+      ]
+    },
+    {
+      "id": "merge",
+      "title": "Align and merge profiles",
+      "detail": "Global DP: gaps 6.5/0.5, scaled by max(0.15, occupancy); ends 0.15, scaled only at trailing ends.",
+      "methods": [
+        "gap_model/gap_costs/affine_gap_penalty",
+        "gap_model/gap_costs/terminal_gap_discount",
+        "gap_model/gap_costs/position_specific_gap_penalty",
+        "alignment_algorithm/dynamic_programming/global_dp",
+        "assembly_strategy/guide_tree_guided/progressive_profile_merging"
+      ],
+      "condition": "If N>1",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            412,
+            412
+          ],
+          "snippet": "    constexpr float GO = -6.0f, GE = -0.50f, TG = -0.15f;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            422,
+            422
+          ],
+          "snippet": "    for (int j = 1; j <= m; ++j) { py[j] = TG * j; ty[j] = 2; }"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            450,
+            450
+          ],
+          "snippet": "            float occa = std::max(0.15f, ca[i-1].nongap);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            451,
+            451
+          ],
+          "snippet": "            float openx = (j == m) ? TG * occa : (GO + GE) * occa;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            452,
+            452
+          ],
+          "snippet": "            float extx  = (j == m) ? TG * occa : GE * occa;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            465,
+            465
+          ],
+          "snippet": "    (void)arg3(pm[m], px[m], py[m], state);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            474,
+            474
+          ],
+          "snippet": "        if (state == 0) { prev = tm[z]; --i; --j; ops.push_back('M'); }"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            490,
+            490
+          ],
+          "snippet": "        } else for (size_t k = 0; k < a.rows.size(); ++k) out.rows[k].push_back('-');"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            494,
+            494
+          ],
+          "snippet": "        } else for (size_t k = 0; k < b.rows.size(); ++k) out.rows[a.rows.size()+k].push_back('-');"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            594,
+            594
+          ],
+          "snippet": "            Profile merged=align_profiles(active[bi],active[bj]);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            596,
+            596
+          ],
+          "snippet": "            active[bi]=std::move(merged);leaves[bi]=std::move(ml);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            597,
+            597
+          ],
+          "snippet": "            active.erase(active.begin()+bj);leaves.erase(leaves.begin()+bj);"
+        }
+      ]
+    },
+    {
+      "id": "refine",
+      "title": "Refine random bipartitions",
+      "detail": "Split rows; strip all-gap columns; reuse profile DP. Accept only unweighted library-mass gains >0.00001.",
+      "methods": [
+        "iterative_refinement/sequence_set_realignment/bipartition_realignment"
+      ],
+      "condition": "If N≥3",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "protea.cpp",
+          "lines": [
+            527,
+            527
+          ],
+          "snippet": "    if(sequence_count<3) return;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            528,
+            528
+          ],
+          "snippet": "    int rounds=sequence_count<=40 ? 20 : 8;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            530,
+            530
+          ],
+          "snippet": "    uint32_t rng=0x9e3779b9u ^ uint32_t(sequence_count*2654435761u);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            535,
+            535
+          ],
+          "snippet": "            rng ^= rng<<13; rng ^= rng>>17; rng ^= rng<<5;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            536,
+            536
+          ],
+          "snippet": "            side[i]=(rng>>31)&1; ones+=side[i];"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            538,
+            538
+          ],
+          "snippet": "        if(ones==0 || ones==sequence_count) {side[r%sequence_count]=1;side[(r+1)%sequence_count]=0;}"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            506,
+            506
+          ],
+          "snippet": "    for(const string &row:q.rows) for(int c=0;c<w;++c) if(row[c]!='-') keep[c]=1;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            509,
+            509
+          ],
+          "snippet": "        for(int c=0;c<w;++c) if(keep[c]) s.push_back(row[c]);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            539,
+            539
+          ],
+          "snippet": "        Profile a=project_profile(p,side,0), b=project_profile(p,side,1);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            540,
+            540
+          ],
+          "snippet": "        Profile trial=align_profiles(a,b);"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            522,
+            522
+          ],
+          "snippet": "            if(e.a<int(map[x].size()) && e.b<int(map[y].size()) && map[x][e.a]==map[y][e.b]) score+=e.p;"
+        },
+        {
+          "file": "protea.cpp",
+          "lines": [
+            542,
+            542
+          ],
+          "snippet": "        if(score>best+1e-5) {p=std::move(trial);best=score;}"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "encode"
+    ],
+    [
+      "distance"
+    ],
+    [
+      "pairs"
+    ],
+    [
+      "posterior"
+    ],
+    [
+      "local"
+    ],
+    [
+      "consistency"
+    ],
+    [
+      "blend"
+    ],
+    [
+      "weights"
+    ],
+    [
+      "choose"
+    ],
+    [
+      "scores"
+    ],
+    [
+      "merge"
+    ],
+    [
+      "refine"
+    ]
+  ],
+  "loops": [
+    {
+      "first_row": 8,
+      "last_row": 10,
+      "label": "Repeat until one profile remains"
+    },
+    {
+      "first_row": 11,
+      "last_row": 11,
+      "label": "20 trials if N≤40; otherwise 8"
+    }
+  ],
+  "bypass": []
+}

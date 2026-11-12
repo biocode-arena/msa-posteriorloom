@@ -1,0 +1,26 @@
+{
+  "flow_has_accent_key": false,
+  "flow_stage_count": 12,
+  "flow_stage_titles": [
+    "Encode protein composition",
+    "Compute initial distances",
+    "Select library pairs",
+    "Infer match probabilities",
+    "Add local match support",
+    "Relax pair support",
+    "Blend identity distances",
+    "Weight sequences",
+    "Choose clusters to merge",
+    "Score profile columns",
+    "Align and merge profiles",
+    "Refine random bipartitions"
+  ],
+  "tool": "PosteriorLoom",
+  "category": "msa",
+  "ontology_task": "msa",
+  "feed_date": "2026-11-11",
+  "ontology_row_count": 32,
+  "tool_method_count": 12,
+  "ontology_outside_count": 0,
+  "ontology_alt": "PosteriorLoom ranks 15 of 26 in msa (Combined 41.0, SOTA baseline 51.4). It uses 12 ontology methods; 0 are outside the reference library."
+}
